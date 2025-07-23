@@ -31,8 +31,8 @@ def main(args):
     
     track_list = os.listdir(data_dir)
     print(f"Found {len(track_list)} tracks in the narration directory.")
-    for track in track_list:
-        print(f"Processing track: {track}")
+    for idx, track in enumerate(track_list):
+        print(f"Processing track: {track} ({idx}/{len(track_list)})")
         video_file = os.path.join(data_dir, track, "Nymeria_v0.0_" + track + "_preview_rgb.mp4")
         atomic_action_file = os.path.join(data_dir, track, "narration", "atomic_action-aligned.csv")
         motion_narration_file = os.path.join(data_dir, track, "narration", "motion_narration-aligned.csv")
@@ -48,6 +48,10 @@ def main(args):
                 start_idx = row['start_idx']
                 end_idx = row['end_idx']
                 atomic_action = row["Describe my atomic actions"]
+                
+                if not isinstance(atomic_action, str):
+                    tqdm_bar.set_description(desc=f"Skipping non-string atomic action at index: {i}")
+                    continue
                 
                 output_path = os.path.join(atomic_action_output_dir, f"{start_idx}_{end_idx}-{atomic_action[:16]}.mp4")
                 if os.path.exists(output_path):
@@ -78,13 +82,16 @@ def main(args):
                 end_idx = row['end_idx']
                 motion_narration = row["description"]
                 
-                motion_narration = insert_linebreaks(motion_narration, 100).replace(",", "\,")
+                if not isinstance(atomic_action, str):
+                    tqdm_bar.set_description(desc=f"Skipping non-string atomic action at index: {i}")
+                    continue
                 
                 output_path = os.path.join(motion_narration_output_dir, f"{start_idx}_{end_idx}-{motion_narration[:16]}.mp4")
                 if os.path.exists(output_path):
                     tqdm_bar.set_description(desc=f"Skipping existing index: {i}")
                     continue
                 
+                motion_narration = insert_linebreaks(motion_narration, 100).replace(",", "\,")
                 start_time = start_idx / 30  # assuming 30 fps
                 duration = (end_idx - start_idx) / 30
                 if duration <= 0.: # reset to 5s if negative
