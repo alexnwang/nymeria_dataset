@@ -121,7 +121,7 @@ class NymeriaDataProvider(NymeriaDataProviderConfig):
         for rec in self.get_existing_recordings():
             t0, t1 = rec.get_global_timespan_ns()
             t_start = t_start if t_start > t0 else t0
-            t_end = t_end if t_end is not None and t_end < t1 else t1
+            t_end = t_end if t_end is None or t_end < t1 else t1
 
         t_start += ignore_ns
         t_end -= ignore_ns
@@ -174,7 +174,7 @@ class NymeriaDataProvider(NymeriaDataProviderConfig):
                 )
         return data
 
-    def get_synced_poses(self, t_ns_global: int) -> dict[str, any]:
+    def get_synced_poses(self, t_ns_global: int, return_orientation = False) -> dict[str, any]:
         data = {}
         T_Wd_Hd = None
         for rec in self.get_existing_recordings():
@@ -198,7 +198,8 @@ class NymeriaDataProvider(NymeriaDataProviderConfig):
         ):
             T_Wd_Hx = T_Wd_Hd @ self.T_Hd_Hx(t_ns_global)
             t_us = t_ns_global / 1e3
-            skel, skin = self.body_dp.get_posed_skeleton_and_skin(t_us, T_W_Hx=T_Wd_Hx)
+            parts, skel, skin = self.body_dp.get_posed_skeleton_and_skin(t_us, T_W_Hx=T_Wd_Hx, return_orientation=return_orientation)
+            data["parts"] = parts
             data["xsens"] = skel
             if skin is not None:
                 data["momentum"] = skin

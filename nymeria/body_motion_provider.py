@@ -142,7 +142,7 @@ class BodyDataProvider:
             return idx_rr
 
     def get_posed_skeleton_and_skin(
-        self, t_us: int, T_W_Hx: SE3 = None
+        self, t_us: int, T_W_Hx: SE3 = None, return_orientation = False,
     ) -> tuple[np.ndarray, np.ndarray | None]:
         """
         \brief Given a query timestamp, return the closest body motion.
@@ -166,9 +166,17 @@ class BodyDataProvider:
             T_Hx_Wx = T_Wx_Px[head_idx].inverse()
             T_W_Wx = T_W_Hx @ T_Hx_Wx
             T_W_Px = [T_W_Wx @ T_wx_px for T_wx_px in T_Wx_Px]
-            skel_xsens = BodyDataProvider.se3_to_skeleton(T_W_Px)
+            if return_orientation:
+                skel_xsens = BodyDataProvider.se3_to_skeleton_orientation(T_W_Px)
+            else:
+                skel_xsens = BodyDataProvider.se3_to_skeleton(T_W_Px)
         else:
-            skel_xsens = BodyDataProvider.se3_to_skeleton(T_Wx_Px)
+            if return_orientation:
+                skel_xsens = BodyDataProvider.se3_to_skeleton_orientation(T_Wx_Px)
+            else:
+                skel_xsens = BodyDataProvider.se3_to_skeleton(T_Wx_Px)
+        
+        parts = BodyDataProvider.se3_to_parts(T_Wx_Px)
 
         # get Momentum posed mesh vertices
         if self.character is not None:
@@ -189,7 +197,7 @@ class BodyDataProvider:
             else:
                 skin_momentum = (self._A_Wx_Wm @ skin_momentum.T).T
 
-        return skel_xsens, skin_momentum
+        return parts, skel_xsens, skin_momentum
 
     @staticmethod
     def qt_to_se3(part_qWXYZ: np.ndarray, part_tXYZ: np.ndarray) -> list[SE3]:
@@ -216,6 +224,39 @@ class BodyDataProvider:
         skeleton_cp = np.stack([children, parents], axis=1)
         assert skeleton_cp.shape == (XSensConstants.num_bones, 2, 3)
         return skeleton_cp.astype(np.float32)
+    
+    @staticmethod
+    def se3_to_skeleton_orientation(part_se3: list[SE3]) -> np.ndarray:
+        """
+        \brief Helper function to convert a frame of skeleton parameters to 3D wireframe with orientation
+               for visualization purposes.
+        """
+        assert len(part_se3) == XSensConstants.num_parts
+        children = np.concatenate([b.to_quat_and_translation() for b in part_se3[1:]], axis=0)
+        parents = np.concatenate(
+            [part_se3[p].to_quat_and_translation() for p in XSensConstants.kintree_parents[1:]],
+            axis=0,
+        )
+        skeleton_cp = np.stack([children, parents], axis=1)
+        assert skeleton_cp.shape == (XSensConstants.num_bones, 2, 7)
+        return skeleton_cp.astype(np.float32)
+    
+    @staticmethod
+    def se3_to_parts(part_se3: list[SE3]) -> np.ndarray:
+        """
+        \brief Helper function to convert a frame of skeleton parameters to 3D wireframe with orientation
+               for visualization purposes.
+        """
+        assert len(part_se3) == XSensConstants.num_parts
+        children = np.concatenate([b.to_quat_and_translation() for b in part_se3], axis=0)
+        parents = np.full_like(children, np.nan)
+        for i, p in enumerate(XSensConstants.kintree_parents):
+            if p == -1:
+                continue # leave root as NaN
+            parents[i] = part_se3[p].to_quat_and_translation()
+        parts = np.stack([children, parents], axis=1)
+        assert parts.shape == (XSensConstants.num_parts, 2, 7)
+        return parts.astype(np.float32)
 
 
 def create_body_data_provider(
