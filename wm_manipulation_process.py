@@ -90,6 +90,12 @@ def extract_example(input_dir, output_dir, start_t, goal_t, goal_hand=None, fps=
         'xsens_eulerxyz': xsens_eulerxyz,
     }
     
+    identity_tXYZ = nymeria_dp.body_dp.xsens_data[XSensConstants.k_tpose_part_tXYZ]
+    identity_tXYZ = identity_tXYZ.reshape(XSensConstants.num_parts, 3)
+    offsets = identity_tXYZ - identity_tXYZ[XSensConstants.kintree_parents]
+    offsets[0] = np.zeros_like(offsets[0])
+    episode_info['xsens_offsets'] = offsets
+    
     if goal_hand is not None:
         hand_ix = XSensConstants.part_names.index(f"{goal_hand}_Hand")
         
