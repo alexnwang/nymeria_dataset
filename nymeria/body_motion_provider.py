@@ -176,7 +176,8 @@ class BodyDataProvider:
             else:
                 skel_xsens = BodyDataProvider.se3_to_skeleton(T_Wx_Px)
         
-        parts = BodyDataProvider.se3_to_parts(T_Wx_Px)
+        # parts = BodyDataProvider.se3_to_parts(T_Wx_Px)
+        parts = BodyDataProvider.se3_to_parts(T_W_Px)
 
         # get Momentum posed mesh vertices
         if self.character is not None:
