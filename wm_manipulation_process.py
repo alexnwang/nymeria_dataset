@@ -48,10 +48,9 @@ def extract_example(input_dir, output_dir, start_t, goal_t, goal_hand=None, fps=
     os.makedirs(context_imgs_dir, exist_ok=True)
     
     episode_info_pt = os.path.join(output_dir, 'ep_info.pt')
-    
-    all_parts = []
-    all_xsens = []
 
+    context_parts = []
+    context_xsens = []
     context_timestamps = [x for x in range(int(start_ns - 14 * (1/fps) * 1e9), start_ns, skip_ns)]
     for idx, context_ns in tqdm(enumerate(context_timestamps), total=len(context_timestamps)):
         context_img_path = os.path.join(context_imgs_dir, f'c{idx}.png')
@@ -62,6 +61,16 @@ def extract_example(input_dir, output_dir, start_t, goal_t, goal_hand=None, fps=
             context_img = context_img.resize((280, 280), Image.Resampling.LANCZOS)
             context_img.save(context_img_path)
 
+        data = nymeria_dp.get_synced_poses(context_ns, return_orientation=True)
+        context_parts.append(torch.from_numpy(data["parts"]))
+        context_xsens.append(torch.from_numpy(data["xsens"]))
+    context_parts = torch.stack(context_parts)
+    context_xsens = torch.stack(context_xsens)
+    
+    context_xsens_xyz, context_xsens_eulerxyz = process_xsens(context_xsens)
+
+    all_parts = []
+    all_xsens = []
     timestamps = [x for x in range(start_ns, end_ns+skip_ns, skip_ns)]
     for idx, curr_ns in tqdm(enumerate(timestamps), total=len(timestamps)):
         data = nymeria_dp.get_synced_poses(curr_ns, return_orientation=True)
@@ -88,6 +97,9 @@ def extract_example(input_dir, output_dir, start_t, goal_t, goal_hand=None, fps=
         'all_parts': all_parts,
         'xsens_xyz': xsens_xyz,
         'xsens_eulerxyz': xsens_eulerxyz,
+        'context_parts': context_parts,
+        'context_xsens_xyz': context_xsens_xyz,
+        'context_xsens_eulerxyz': context_xsens_eulerxyz,
     }
     
     identity_tXYZ = nymeria_dp.body_dp.xsens_data[XSensConstants.k_tpose_part_tXYZ]
