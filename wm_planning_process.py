@@ -70,8 +70,9 @@ def extract_data(input_dir, output_dir, fps=4, visibility_thresh_sec=4, save_ima
     skip_ns = int(1e9 / fps)
     start_ns, end_ns = nymeria_dp._NymeriaDataProvider__get_timespan_ns()
     
-    imgs_dir = os.path.join(output_dir, 'images')
-    os.makedirs(imgs_dir, exist_ok=True)
+    if save_images:
+        imgs_dir = os.path.join(output_dir, 'images')
+        os.makedirs(imgs_dir, exist_ok=True)
     
     imgs = os.listdir(imgs_dir)
     imgs = [img for img in imgs if '.png' in img]
@@ -168,9 +169,12 @@ def extract_episode(ep, args):
     return ep, res
     
 def main(args):
-    with open(args.json_path, 'r') as f:
-        json_data = json.load(f)
-    eps = list(json_data['sequences'].keys())
+    if args.json_path is None:
+        eps = [ep for ep in os.listdir(args.input_dir) if os.path.isdir(os.path.join(args.input_dir, ep))]
+    else:
+        with open(args.json_path, 'r') as f:
+            json_data = json.load(f)
+        eps = list(json_data['sequences'].keys())
     
     print(f"Processing {len(eps)} episodes...")
     # Run both executors concurrently - extraction starts as soon as downloads complete
@@ -178,12 +182,20 @@ def main(args):
          concurrent.futures.ProcessPoolExecutor(max_workers=16) as extract_executor:
         
         # Submit all download tasks
-        download_futures = {
-            download_executor.submit(download_episode, args.json_path, args.input_dir, ep): ep 
-            for ep in eps
-        }
-        
+        # download_futures = {
+        #     download_executor.submit(download_episode, args.json_path, args.input_dir, ep): ep 
+        #     for ep in eps
+        # }
+        download_futures = {}
         extract_futures = {}
+        for ep in eps:
+            if os.path.isdir(os.path.join(args.output_dir, ep)):
+                print(f"Skipping {ep} as it is already processed")
+            elif os.path.isdir(os.path.join(args.input_dir, ep)): # submit extraction task
+                extract_futures[extract_executor.submit(extract_episode, ep, args)] = ep
+            else: # submit download task
+                download_futures[download_executor.submit(download_episode, args.json_path, args.input_dir, ep)] = ep
+                
         pending_downloads = set(download_futures.keys())
         
         # Process downloads as they complete and immediately start extraction
@@ -221,6 +233,17 @@ def main(args):
                         ep = extract_futures[future]
                         print(f"Error extracting {ep}: {e}")
                         del extract_futures[future]
+        
+        # Ensure all remaining extraction futures complete before executors shut down
+        if extract_futures:
+            print(f"Waiting for {len(extract_futures)} remaining extractions to complete...")
+            for future in concurrent.futures.as_completed(extract_futures.keys()):
+                try:
+                    ep, res = future.result()
+                    print(f"Extracted: {ep}, result: {res}")
+                except Exception as e:
+                    ep = extract_futures[future]
+                    print(f"Error extracting {ep}: {e}")
 
     # for ep in eps:
     #     dl.download(match_key=ep, selected_groups=get_groups(), ignore_existing=True)
@@ -233,7 +256,7 @@ def main(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     
-    parser.add_argument('--json_path', type=str, required=True, help='json path')
+    parser.add_argument('--json_path', type=str, default=None, help='json path')
     parser.add_argument('--input_dir', type=str, default=None, help='input directory')
     parser.add_argument("--output_dir", type=str, default=None, help="output directory")
     
